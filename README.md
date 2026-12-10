@@ -155,7 +155,7 @@
 ```bash
 git clone https://github.com/Gerda228608/Project_1.git
 cd Project_1
-python -m pip install jupyterlab numpy pandas scipy matplotlib pillow scikit-learn torch
+python -m pip install -r requirements.txt
 python -m jupyterlab
 ```
 
@@ -163,6 +163,7 @@ python -m jupyterlab
 
 ```text
 Project_1/
+├── requirements.txt
 ├── EDA_executed_1.ipynb
 ├── ML.ipynb
 └── data/
