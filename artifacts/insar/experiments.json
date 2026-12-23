@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "source": "ML.ipynb, checkpoint 3",
+  "dataset": {
+    "name": "Global Co-seismic InSAR Dataset for Deep Learning",
+    "version": "zenodo:15382562",
+    "positive_class": "deformation"
+  },
+  "split": {
+    "version": "checkpoint3-deduplicated-v1",
+    "seed": 42,
+    "train_count": 13903,
+    "validation_count": 3819,
+    "test_count": 7041,
+    "test_positive_count": 3530,
+    "excluded_count": 3237
+  },
+  "experiments": [
+    {
+      "key": "logreg-checkpoint3",
+      "model": "logistic_regression",
+      "architecture": "StandardScaler + LogisticRegression",
+      "status": "completed",
+      "parameters": {
+        "feature_set": "checkpoint3-classical-v1",
+        "C": 0.1,
+        "max_iter": 2000
+      },
+      "test_metrics": {
+        "average_precision": 0.87453,
+        "roc_auc": 0.86970,
+        "precision": 0.85013,
+        "recall": 0.65722,
+        "f1": 0.74133,
+        "decision_threshold": 0.5
+      }
+    },
+    {
+      "key": "hgb-checkpoint3",
+      "model": "hist_gradient_boosting",
+      "architecture": "HistGradientBoostingClassifier",
+      "model_version": "insar-hgb-checkpoint3-v1",
+      "status": "completed",
+      "parameters": {
+        "feature_set": "checkpoint3-classical-v1",
+        "max_iter": 300,
+        "learning_rate": 0.08,
+        "early_stopping": false,
+        "random_state": 42
+      },
+      "test_metrics": {
+        "average_precision": 0.97938,
+        "roc_auc": 0.97965,
+        "precision": 0.95529,
+        "recall": 0.85949,
+        "f1": 0.90486,
+        "decision_threshold": 0.5
+      }
+    },
+    {
+      "key": "cnn-checkpoint3",
+      "model": "cnn",
+      "architecture": "Conv2d(2, 12) + BatchNorm + ReLU + MaxPool + Conv2d(12, 24) + BatchNorm + ReLU + AdaptiveAvgPool + Linear(24, 1)",
+      "status": "completed",
+      "parameters": {
+        "input_shape": [2, 28, 28],
+        "max_epochs": 10,
+        "optimizer": "Adam",
+        "learning_rate": 0.003,
+        "batch_size": 128,
+        "loss": "BCEWithLogitsLoss",
+        "selection_metric": "validation_average_precision"
+      },
+      "test_average_precision_summary": {
+        "run_count": 5,
+        "mean": 0.95892,
+        "sample_std": 0.00223
+      },
+      "runs": [
+        {
+          "seed": 42,
+          "best_epoch": 10,
+          "validation_average_precision": 0.94536,
+          "validation_average_precision_by_epoch": [0.90597, 0.91636, 0.92506, 0.92992, 0.93196, 0.93219, 0.93853, 0.94053, 0.94294, 0.94536],
+          "test_metrics": {
+            "average_precision": 0.95804,
+            "roc_auc": 0.95280,
+            "precision": 0.95317,
+            "recall": 0.79575,
+            "f1": 0.86738,
+            "decision_threshold": 0.5
+          }
+        },
+        {
+          "seed": 123,
+          "best_epoch": 10,
+          "validation_average_precision": 0.94582,
+          "test_metrics": {"average_precision": 0.95777, "roc_auc": 0.95310}
+        },
+        {
+          "seed": 2026,
+          "best_epoch": 10,
+          "validation_average_precision": 0.95038,
+          "test_metrics": {"average_precision": 0.95930, "roc_auc": 0.95405}
+        },
+        {
+          "seed": 7,
+          "best_epoch": 8,
+          "validation_average_precision": 0.94430,
+          "test_metrics": {"average_precision": 0.95690, "roc_auc": 0.95010}
+        },
+        {
+          "seed": 100,
+          "best_epoch": 10,
+          "validation_average_precision": 0.95308,
+          "test_metrics": {"average_precision": 0.96260, "roc_auc": 0.95733}
+        }
+      ]
+    }
+  ]
+}

@@ -173,6 +173,160 @@ Project_1/
 
 Для другого расположения укажите в переменной окружения `INSAR_DATA_DIR` путь к папке с обоими классами до запуска Jupyter. Откройте нужный ноутбук и выполните ячейки сверху вниз. Каждый ноутбук запускается самостоятельно. EDA сохраняет промежуточные расчёты в `cache/`. При замене данных используйте новую папку кэша. В сохранённых версиях доступны результаты и графики.
 
+## Чекпойнт 4 · Данные экспериментов и модель
+
+- [experiments.json](artifacts/insar/experiments.json) содержит результаты LogReg, HistGradientBoosting и пяти запусков базовой CNN, версию датасета и размеры очищенного разбиения. Источник метрик — сохранённые результаты `ML.ipynb`.
+- `artifacts/insar/hgb.joblib` — модель HistGradientBoosting, обученная на 13 903 патчах из разбиения чекпойнта 3. Пример `demo.tif` взят из отложенного теста. В `demo.json` записаны его путь в датасете и ожидаемый ответ, рассчитанный по признакам из ноутбука.
+- Источник `demo.tif` — Xu Liu, *Global Co-seismic InSAR Dataset for Deep Learning* (2025), файл `deformation/1.tif` под лицензией CC BY 4.0. Содержимое исходного TIFF сохранено, копия переименована. [Датасет на Zenodo](https://doi.org/10.5281/zenodo.15382562) · [Лицензия CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+Из корня проекта в окружении с установленными зависимостями выполните
+
+```bash
+python -m geowatch.insar artifacts/insar/demo.tif
+```
+
+Команда возвращает JSON с полями `model_version`, `label` и `deformation_score`. Ожидаемые значения приведены в `demo.json`. Для этого примера достаточно файлов из `artifacts/insar/`. Модуль принимает однокадровые 8-битные TIFF размером 224 × 224 в градациях серого. Класс `deformation` выставляется при оценке строго больше 0,5.
+
+Чтобы заново получить модель, распакуйте исходный датасет по инструкции выше и выполните `ML.ipynb` до раздела 11 включительно. Убедитесь, что для HGB напечатано AP `0.97938`, затем выполните в новой ячейке ноутбука
+
+```python
+import joblib
+
+output = Path("artifacts/insar/hgb.joblib")
+output.parent.mkdir(parents=True, exist_ok=True)
+joblib.dump(estimators["HGB"], output, compress=3)
+```
+
+Для загрузки используйте артефакт проекта или модель, которую вы сохранили сами.
+
+### Запуск API и PostgreSQL через Docker Compose
+
+Из корня проекта скопируйте шаблон конфигурации.
+
+```bash
+cp .env.example .env
+```
+
+В PowerShell для копирования используйте `Copy-Item .env.example .env`.
+Укажите пароли для PostgreSQL и администратора API в `POSTGRES_PASSWORD` и
+`AUTH_PASSWORD`. Запишите в `JWT_SECRET` отдельный случайный секрет длиной
+от 32 байт. Его можно сгенерировать установленным Python или одноразовым контейнером.
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+# Или через Docker
+docker run --rm python:3.12-slim python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Запустите приложение и БД, затем загрузите результаты чекпойнта 3.
+
+```bash
+docker compose up -d --build --wait
+docker compose exec api python -m geowatch.seed
+```
+
+При старте API выполняется `python -m alembic upgrade head`. Эту же команду
+можно выполнить вручную через `docker compose exec api python -m alembic upgrade head`.
+Модель `hgb.joblib` и исходные результаты `experiments.json` берутся из каталога
+`artifacts/insar/` репозитория и включаются в образ. Для запуска сервиса
+достаточно этих артефактов. Повторный импорт пропускает существующие ключи.
+PostgreSQL хранит данные в именованном томе `postgres_data`, который переживает
+`docker compose down` и повторный запуск. Команда `docker compose down -v`
+удаляет том и его данные.
+
+Swagger UI доступен по адресу [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+```bash
+curl http://127.0.0.1:8000/info
+curl http://127.0.0.1:8000/health
+```
+
+`/info` возвращает описание GeoWatch, версию датасета и названия моделей.
+При готовой БД `/health` возвращает HTTP 200 и
+`{"status":"ok","database":"ready"}`. Если БД или схема недоступна,
+маршрут возвращает HTTP 503.
+
+### Эксперименты и предсказание
+
+После импорта `GET /experiments` возвращает конфигурации экспериментов.
+Фильтр `model` принимает точное имя модели, например `hist_gradient_boosting`.
+`limit` задаёт размер страницы от 1 до 100 (по умолчанию 20), `offset` —
+число пропускаемых записей (по умолчанию 0). Сортировка идёт по возрастанию ID.
+
+```bash
+curl 'http://127.0.0.1:8000/experiments?limit=2&offset=0'
+curl 'http://127.0.0.1:8000/experiments?limit=2&offset=2'
+curl 'http://127.0.0.1:8000/experiments?model=hist_gradient_boosting'
+curl 'http://127.0.0.1:8000/experiments/1/metrics'
+curl 'http://127.0.0.1:8000/models/compare'
+curl -F 'file=@artifacts/insar/demo.tif' 'http://127.0.0.1:8000/forward'
+```
+
+Для маршрута метрик подставьте ID из списка. Сравнение по умолчанию использует
+разбиение `checkpoint3-deduplicated-v1` и сортирует модели по Average Precision
+класса `deformation`. Для CNN API возвращает среднее AP по пяти запускам и
+выборочное стандартное отклонение. Разбиение можно явно указать через
+`split_version`.
+
+`POST /forward` принимает файл в поле `file` формы `multipart/form-data`.
+Допустим однокадровый TIFF 224 × 224 в градациях серого, 8 бит, до 1 МиБ.
+Для демонстрационного TIFF ожидается HTTP 200 и ответ
+
+```json
+{"model_version":"insar-hgb-checkpoint3-v1","label":"deformation","deformation_score":0.9992681845683199}
+```
+
+Отсутствующий эксперимент или неизвестное разбиение дают `404`. Некорректные
+параметры запроса и отсутствие поля `file` дают `422`. Если переданный файл
+нельзя прочитать или он не соответствует формату патча, API возвращает `400`.
+Файл больше 1 МиБ даёт `413`.
+
+### Токен и удаление эксперимента
+
+`POST /auth/token` принимает JSON с полями `username` и `password`. Успешный
+ответ содержит `access_token` и `token_type: "bearer"`. JWT действует 30 минут.
+В Swagger UI скопируйте `access_token` в поле **Authorize**.
+
+```bash
+curl -X POST 'http://127.0.0.1:8000/auth/token' \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<пароль из AUTH_PASSWORD>"}'
+curl -i -X DELETE 'http://127.0.0.1:8000/experiments/<id>' \
+  -H 'Authorization: Bearer <access_token>'
+```
+
+Для проверки удаления выберите запись в тестовой базе. Запрос без действительного
+токена возвращает `401`, а запись остаётся доступной через маршрут метрик.
+С действительным токеном удаление возвращает `204`, последующее чтение метрик —
+`404`. Удаление сохраняется после перезапуска API и базы. Явный повторный
+импорт начальных данных может вернуть удалённый эксперимент под новым ID.
+
+В `DELETE /experiments/{id}` FastAPI через `Depends` передаёт маршруту результат
+проверки JWT из `geowatch/auth.py` и сессию SQLAlchemy. После проверки токена
+маршрут вызывает операцию из `geowatch/experiments.py` и фиксирует транзакцию.
+Схемы запросов и ответов определены отдельно в `geowatch/schemas.py`.
+
+### Тесты API
+
+Запустите PostgreSQL через Compose. В активном окружении Python 3.12 установите
+тестовые зависимости и задайте `TEST_DATABASE_URL`, используя свой пароль и порт БД.
+Если пароль содержит зарезервированные символы URL, закодируйте их в этом адресе.
+
+```bash
+docker compose up -d --wait db
+python -m pip install -r requirements-test.txt
+export TEST_DATABASE_URL='postgresql+psycopg://geowatch:<пароль>@127.0.0.1:5432/geowatch'
+python -m pytest -q
+```
+
+В PowerShell задайте переменную командой
+`$env:TEST_DATABASE_URL = 'postgresql+psycopg://geowatch:<пароль>@127.0.0.1:5432/geowatch'`.
+Каждый тест применяет миграции в собственной временной схеме, загружает отдельные
+записи и очищает схему после выполнения. Пользователю в адресе подключения
+нужно право на создание схем. Тесты проверяют `/info`, получение метрик, загрузку
+TIFF, фильтрацию и соседние страницы, ошибки `422` и `401`, а также удаление
+и чтение после повторного запуска приложения.
+
 ---
 
 ## 📚 Основные источники
