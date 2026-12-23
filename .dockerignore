@@ -1,0 +1,22 @@
+# Include only inputs used to build the service image.
+**
+!Dockerfile
+!requirements-service.txt
+!alembic.ini
+!geowatch/
+!geowatch/**/*.py
+!migrations/
+!migrations/**/
+!migrations/**/*.py
+!migrations/script.py.mako
+!artifacts/
+!artifacts/insar/
+!artifacts/insar/hgb.joblib
+!artifacts/insar/experiments.json
+
+.env
+.env.*
+**/.env
+**/.env.*
+.venv/
+**/__pycache__/

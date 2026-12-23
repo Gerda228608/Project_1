@@ -1,0 +1,9 @@
+{
+  "source": "deformation/1.tif",
+  "split": "test",
+  "expected": {
+    "model_version": "insar-hgb-checkpoint3-v1",
+    "label": "deformation",
+    "deformation_score": 0.9992681845683199
+  }
+}
